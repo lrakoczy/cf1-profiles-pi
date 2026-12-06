@@ -71,6 +71,7 @@
     <div id="scan-result" class="muted"></div>
     <div id="profile-errors" class="warn"></div>
   </div>
+  <p class="muted" style="text-align:center;margin-top:24px"><a id="admin-link" style="color:var(--accent);text-decoration:none">Raspberry Pi</a></p>
 </main>
 <script>
 const pl = (navigator.language || "").toLowerCase().startsWith("pl");
@@ -128,6 +129,7 @@ const $ = id => document.getElementById(id);
 for (const [id, key] of [["t-straps","straps"],["t-settings","settings"],["t-profiles","profiles"],["t-auto","auto"],
                           ["t-auto-help","autoHelp"],["detect","detect"],["add","add"],["scan","scan"],["save","save"]]) $(id).textContent = T[key];
 
+$("admin-link").href = `http://${location.hostname}/`;   // the Pi's admin page (status, restart, shut down)
 let state = null, drafts = null, dirty = false;
 const api = (method, path, body) => fetch(path, {method, headers: {"Content-Type": "application/json"},
   body: body === undefined ? undefined : JSON.stringify(body)}).then(async r => ({ok: r.ok, status: r.status, data: await r.json().catch(() => ({}))}));
