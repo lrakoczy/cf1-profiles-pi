@@ -1,4 +1,4 @@
-"""Logic tests, ported from Tests/main.swift. Run: cd pi && python3 -m unittest -v"""
+"""Logic tests, the same cases as the macOS app's tests. Run: python3 -m unittest discover -s tests"""
 import os
 import sys
 import tempfile

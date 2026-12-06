@@ -1,5 +1,5 @@
 """Bluetooth on Linux (BlueZ) through bleak: passive listening to straps and the fan, and the connection to
-the fan's Nordic UART service. Port of StrapWatcher.swift and BluetoothTransport.swift."""
+the fan's Nordic UART service. Same behaviour as the macOS app's StrapWatcher and BluetoothTransport."""
 from __future__ import annotations
 
 import asyncio

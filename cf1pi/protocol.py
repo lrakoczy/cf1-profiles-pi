@@ -3,7 +3,7 @@
     header | len | cmd | seq | data[len] | checksum (2 B, big-endian)
 
 header: 55 A5 app -> fan, AA 5A fan -> app; checksum = ~(len + cmd + seq + data) & 0xFFFF.
-Port of Sources/CF1Profiles/FanProtocol.swift.
+Same as the macOS app's FanProtocol.
 """
 from __future__ import annotations
 

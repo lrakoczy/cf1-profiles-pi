@@ -1,4 +1,4 @@
-"""Simulated fan and clock, ported from Tests/main.swift. The fan behaves like the one in the captures."""
+"""Simulated fan and clock, the same as in the macOS app's tests. The fan behaves like the one in docs/captures/."""
 from __future__ import annotations
 
 from typing import Dict, List, Optional

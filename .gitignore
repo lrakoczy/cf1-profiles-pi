@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+state.json
+.DS_Store
+.vscode/
+.idea/

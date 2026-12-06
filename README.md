@@ -1,15 +1,19 @@
-# CF1 Profiles on a Raspberry Pi
+# CF1 Profiles for Raspberry Pi
 
-The same rider switcher as the Mac app, as a Linux service with a web page. It runs on a Raspberry Pi (tested on a Pi 3 Model B with Raspberry Pi OS Lite 64-bit, Trixie), so the fan is switched without a Mac being on.
+Switches a CYCplus F1 smart fan between riders: it pairs the rider's heart-rate strap and sets the rider's power and heart-rate ranges, the way the CYCplus app would. It runs as a Linux service with a web page on a Raspberry Pi left on near the trainer (tested on a Pi 3 Model B with Raspberry Pi OS Lite 64-bit, Trixie).
 
-It is a port of the Mac app's logic (`FanSession`, `SwitchController`, strap and fan listening) to Python 3.9+, with [bleak](https://github.com/hbldh/bleak) on BlueZ for Bluetooth and [aiohttp](https://docs.aiohttp.org/) for the web page. Behaviour is the same:
+Python 3.9+, with [bleak](https://github.com/hbldh/bleak) on BlueZ for Bluetooth and [aiohttp](https://docs.aiohttp.org/) for the web page. The fan's Bluetooth protocol is described in [docs/PROTOCOL.md](docs/PROTOCOL.md), with captures of the CYCplus app's traffic in [docs/captures/](docs/captures/).
+
+It is the Raspberry Pi counterpart of [CF1 Profiles for macOS](https://github.com/lrakoczy/cf1-profiles), a menu bar app with the same logic. The two projects share no code.
+
+What it does:
 
 - **Detect rider now** (and the automatic switch) keeps a strap the fan is connected to. Otherwise it searches and pairs the strap of a known rider that is transmitting, then sets the rider's power and heart-rate ranges.
 - **Switch to …** pairs that rider's strap even when another strap is connected. The fan accepts only a strap it can hear, so the strap must be worn; otherwise the previous strap is restored.
 - **Find straps** lists the straps the fan hears. It drops the fan's current strap for about 15 s.
 - **Switch automatically** checks the fan when a known strap is put on or taken off and when the fan is turned on. With it off, turning the fan on only reads which rider is set.
 
-Profiles use the Mac app's JSON keys (`name`, `antID`, `powerMin`, `powerMax`, `hrMin`, `hrMax`).
+Profiles are stored as JSON with the keys `id`, `name`, `antID`, `powerMin`, `powerMax`, `hrMin` and `hrMax` (the same as the macOS app's).
 
 ## Web page
 
@@ -36,8 +40,8 @@ On the Pi (Raspberry Pi OS with Bluetooth on; the user must be in the `bluetooth
 
 ```bash
 sudo apt install -y python3-venv
-git clone https://github.com/lrakoczy/cf1-profiles.git
-cd cf1-profiles/pi
+git clone https://github.com/lrakoczy/cf1-profiles-pi.git
+cd cf1-profiles-pi
 sudo sh deploy/install.sh
 ```
 
@@ -55,18 +59,17 @@ The Pi should stand near the trainer. Its radio is weak:
 - At about -80 dBm, a third or more of the connections to the fan fail at once (Bluetooth reason 0x3e, "Connection Failed to be Established"). The service tries again until a session's 45 s connect window runs out. Turning the Pi's Wi-Fi off (it shares the chip with Bluetooth) helped a little in a short test; distance matters more.
 - After a disconnect, the fan takes a while to accept a new connection. The service waits until it advertises again before reconnecting.
 
-### With the Mac app
+### Alongside the macOS app
 
-The Pi and the Macs can all run at once, as with two Macs: the fan accepts one connection at a time, and whoever comes second finds the strap already connected. Each event then occupies the fan once per controller, though. Once the Pi works, turn off *Switch Automatically* in the Mac apps, or quit them.
+The Pi and Macs running the macOS app can all run at once: the fan accepts one connection at a time, and whoever comes second finds the strap already connected. Each event then occupies the fan once per controller, though. Once the Pi works, turn off *Switch Automatically* on the Macs, or quit the app.
 
 ## Development
 
 ```bash
-cd pi
 python3 -m unittest discover -s tests
 ```
 
-The tests run the session and controller against a simulated fan, like the Mac app's tests. `python3 -m cf1pi.app` runs the service in the foreground (`CF1_STATE`, `CF1_PORT` and `CF1_LOG` set the state file, the port and the log level).
+The tests run the session and controller against a simulated fan (no Bluetooth needed); GitHub Actions runs them on every push. `python3 -m cf1pi.app` runs the service in the foreground (`CF1_STATE`, `CF1_PORT` and `CF1_LOG` set the state file, the port and the log level).
 
 ```
 cf1pi/
@@ -81,4 +84,9 @@ cf1pi/
   static/         the web page
 deploy/           systemd unit and install script
 tests/            logic tests against a simulated fan
+docs/             the fan's protocol and captures of the CYCplus app
 ```
+
+## License
+
+Public domain ([The Unlicense](LICENSE)).

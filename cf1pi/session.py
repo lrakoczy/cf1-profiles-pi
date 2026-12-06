@@ -1,5 +1,5 @@
 """One connect -> (search) -> pair -> power and HR range -> disconnect run against the fan, driven by fan
-messages and timeouts. Port of Sources/CF1Profiles/FanSession.swift; same decisions:
+messages and timeouts. Same state machine and decisions as the macOS app's FanSession:
 
 - auto: a connected strap is never replaced (not even one without a profile) and the fan is not even
   searched then, because searching makes it drop the strap;

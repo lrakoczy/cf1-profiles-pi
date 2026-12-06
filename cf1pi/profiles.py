@@ -1,5 +1,5 @@
-"""Rider profiles and settings, saved as one JSON file. Port of Sources/CF1Profiles/Profiles.swift
-(same JSON keys as the Mac app's profiles)."""
+"""Rider profiles and settings, saved as one JSON file. Same model and JSON keys as the macOS app's
+profiles."""
 from __future__ import annotations
 
 import json

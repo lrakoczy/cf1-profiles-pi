@@ -1,5 +1,5 @@
 """Runs fan sessions one at a time, merges requests, retries, and turns strap and fan events into checks.
-Port of SwitchController and StrapTriggers in Sources/CF1Profiles/SwitchController.swift."""
+Same logic as the macOS app's SwitchController and StrapTriggers."""
 from __future__ import annotations
 
 import logging

@@ -1,5 +1,5 @@
 """Which straps are worn and whether the fan is on, from Bluetooth advertisements.
-Port of StrapPresence / FanPresence in Sources/CF1Profiles/StrapWatcher.swift."""
+Same logic as StrapPresence / FanPresence in the macOS app."""
 from __future__ import annotations
 
 from dataclasses import dataclass
