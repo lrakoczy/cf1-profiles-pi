@@ -121,7 +121,8 @@ class SessionResult:
 
 @dataclass
 class SessionTiming:
-    connect: float = 30     # finding and connecting to the fan; measured up to ~15 s at -85 dBm
+    connect: float = 45     # finding and connecting to the fan. On the Pi 3 at -80 dBm a third or more of
+                            # the attempts fail (0x3e), each costing ~5-10 s; 30 s (the Mac app) was too tight
     handshake: float = 4
     search: float = 12
     pair: float = 15

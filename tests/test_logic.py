@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from cf1pi import protocol as P                                    # noqa: E402
 from cf1pi import session as S                                     # noqa: E402
-from cf1pi.controller import FAN_RETRIES, MAX_RETRIES, IDLE, State, SwitchController, Triggers  # noqa: E402
+from cf1pi.controller import FAN_RETRIES, MAX_RETRIES, REQUEST_DELAY, IDLE, State, SwitchController, Triggers  # noqa: E402
 from cf1pi.presence import FanPresence, StrapPresence, ant_id_from_name   # noqa: E402
 from cf1pi.profiles import Profile, Store, validate                # noqa: E402
 from fakes import LUKASZ, PROFILES, ZONA, FakeFan, FakeScheduler, hx, memory_store, run_session, setup  # noqa: E402
@@ -318,6 +318,14 @@ class ControllerTests(unittest.TestCase):
         s.advance(60)
         self.assertEqual((fan.connects, c.last_result.outcome), (1, S.SWITCHED))
 
+    def test_read_requested_during_a_session_is_dropped(self):
+        c, _, fan, s = make_controller()
+        fan.paired_id, fan.transmitting = LUKASZ.ant_id, {LUKASZ.ant_id: -50}
+        c.run_auto("web")
+        c.request_read("fan turned on")
+        s.advance(120)
+        self.assertEqual((fan.connects, c.last_result.outcome), (1, S.UNCHANGED))
+
     def test_failed_read_keeps_last_known_rider(self):
         c, _, fan, s = make_controller()
         fan.paired_id = ZONA.ant_id
@@ -333,7 +341,7 @@ class ControllerTests(unittest.TestCase):
         c, t, fan, s = make_controller()
         fan.paired_id, fan.transmitting, fan.reachable = LUKASZ.ant_id, {ZONA.ant_id: -50}, False
         t.strap_event(("disappeared", LUKASZ.ant_id), {ZONA.ant_id})
-        s.advance(40)
+        s.advance(REQUEST_DELAY + S.SessionTiming.connect + 1)
         self.assertEqual(c.state, State("waitingToRetry", attempt=1, of=FAN_RETRIES))
         fan.reachable, fan.paired_id = True, ZONA.ant_id
         s.advance(120)

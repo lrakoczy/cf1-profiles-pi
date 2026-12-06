@@ -170,6 +170,12 @@ class SwitchController:
             self.last_result = result
         if self.on_session_finished:
             self.on_session_finished(result)
+        if result.fan_name and self._pending is not None and self._pending[2]:
+            log.info("Not reading the fan again (%s): it was just read", self._pending[0])
+            self._pending = None
+            if self._pending_timer:
+                self._pending_timer.cancel()
+                self._pending_timer = None
 
         o = result.outcome
         if (mode.kind == "auto" and retry and retry.attempt < retry.max

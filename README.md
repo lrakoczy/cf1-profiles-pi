@@ -49,7 +49,11 @@ Logs:
 journalctl -u cf1-profiles -f
 ```
 
-The Pi should stand near the trainer: its radio is weak, and a strap heard at -90 dBm comes and goes, which makes it look taken off.
+The Pi should stand near the trainer. Its radio is weak:
+
+- A strap heard at about -90 dBm comes and goes, which looks like it being put on and taken off. With *Switch automatically* on, each of those starts a check of the fan.
+- At about -80 dBm, a third or more of the connections to the fan fail at once (Bluetooth reason 0x3e, "Connection Failed to be Established"). The service tries again until a session's 45 s connect window runs out. Turning the Pi's Wi-Fi off (it shares the chip with Bluetooth) helped a little in a short test; distance matters more.
+- After a disconnect, the fan takes a while to accept a new connection. The service waits until it advertises again before reconnecting.
 
 ### With the Mac app
 

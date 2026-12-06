@@ -18,6 +18,7 @@ UART_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 UART_TX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"    # app -> fan, write without response
 UART_RX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"    # fan -> app, notify
 TICK = 5
+FIRST_DATA_WAIT = 3       # seconds to wait for the fan's first notification after subscribing
 
 
 class Watcher:
@@ -33,6 +34,7 @@ class Watcher:
         self.on_change: Optional[Callable[[], None]] = None
         self.fan_device = None
         self.fan_device_seen = 0.0
+        self.fan_released = 0.0                          # when we last disconnected from the fan
         self.fan_is_on = False
         self._scanner: Optional[BleakScanner] = None
         self._paused_at: Optional[float] = None
@@ -141,6 +143,10 @@ class BleakTransport(FanTransport):
         self._writes: "asyncio.Queue[bytes]" = asyncio.Queue()
         self._writer: Optional[asyncio.Task] = None
         self._closing = False
+        self._ready = False
+        self._early: list = []                        # data that came before "ready"
+        self._first_data = asyncio.Event()
+        self._link_lost = asyncio.Event()
 
     def connect(self):
         self._task = asyncio.get_running_loop().create_task(self._connect())
@@ -161,30 +167,56 @@ class BleakTransport(FanTransport):
         while not self._closing:
             try:
                 device = None
-                if self.watcher.fan_device and Watcher.now() - self.watcher.fan_device_seen < 10:
-                    device = self.watcher.fan_device
+                # After a disconnect the fan takes a while (up to ~30 s) to accept connections again. It
+                # advertises once it does, so use only an advertisement heard since then.
+                w = self.watcher
+                if w.fan_device and w.fan_device_seen > w.fan_released and Watcher.now() - w.fan_device_seen < 10:
+                    device = w.fan_device
                 else:
                     device = await BleakScanner.find_device_by_filter(
                         lambda d, ad: (ad.local_name or d.name or "").startswith(FAN_NAME_PREFIX), timeout=8)
                 if device is None or self._closing:
                     continue
                 log.info("Connecting to %s (%s)", device.name, device.address)
+                self._first_data.clear()
+                self._link_lost.clear()
+                self._early.clear()
                 client = BleakClient(device, disconnected_callback=self._on_disconnected)
                 await client.connect(timeout=15)
                 self._client = client
                 if self._closing:
                     return
                 await client.start_notify(UART_RX, self._on_notify)
+                # The fan sends its status as soon as we subscribe. It sometimes drops a connection made soon
+                # after the previous one before sending anything: that is a failed attempt, not a lost session.
+                await self._wait_first(FIRST_DATA_WAIT)
+                if self._link_lost.is_set():
+                    raise ConnectionError("the fan dropped the connection")
                 self.remember_address(device.address)
                 self._writer = asyncio.get_running_loop().create_task(self._write_loop())
+                self._ready = True
                 self._emit(TransportEvent("ready", name=device.name or "CYCplus F1"))
+                early, self._early = self._early, []
+                for data in early:
+                    self._emit(TransportEvent("data", data=data))
                 return
             except asyncio.CancelledError:
                 raise
             except Exception as e:                          # noqa: BLE001
-                log.info("Connecting failed (%s), retrying", e)
+                log.info("Connecting failed (%s: %s), retrying", type(e).__name__, e)
                 await self._drop_client()
+                self.watcher.fan_released = Watcher.now()
                 await asyncio.sleep(2)
+
+    async def _wait_first(self, timeout: float):
+        waits = [asyncio.ensure_future(self._first_data.wait()), asyncio.ensure_future(self._link_lost.wait())]
+        try:
+            await asyncio.wait(waits, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            if self._first_data.is_set() and not self._link_lost.is_set():
+                await asyncio.sleep(0.2)               # a drop right after the first notification
+        finally:
+            for w in waits:
+                w.cancel()
 
     async def _write_loop(self):
         while True:
@@ -195,10 +227,15 @@ class BleakTransport(FanTransport):
                 log.warning("Write failed: %s", e)
 
     def _on_notify(self, _char, data: bytearray):
-        self._emit(TransportEvent("data", data=bytes(data)))
+        if self._ready:
+            self._emit(TransportEvent("data", data=bytes(data)))
+        else:
+            self._early.append(bytes(data))
+            self._first_data.set()
 
     def _on_disconnected(self, _client):
-        if not self._closing:
+        self._link_lost.set()
+        if self._ready and not self._closing:
             self._emit(TransportEvent("disconnected"))
 
     async def _drop_client(self):
@@ -219,4 +256,5 @@ class BleakTransport(FanTransport):
             except (asyncio.CancelledError, Exception):      # noqa: BLE001
                 pass
         await self._drop_client()
+        self.watcher.fan_released = Watcher.now()
         await self.watcher.resume()
