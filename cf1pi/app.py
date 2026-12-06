@@ -47,7 +47,7 @@ async def main():
     runner = web.AppRunner(make_app(store, controller, watcher))
     await runner.setup()
     port = int(os.environ.get("CF1_PORT", "8080"))
-    await web.TCPSite(runner, "0.0.0.0", port).start()
+    await web.TCPSite(runner, None, port).start()     # all addresses, IPv4 and IPv6
     log.info("Web UI on port %d", port)
 
     stop = asyncio.Event()
