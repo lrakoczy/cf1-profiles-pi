@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CF1 Profiles</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+          --accent: #0071e3; --warn: #c93400; --ok: #248a3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --card: #1c1c1e; --text: #f5f5f7; --muted: #98989d; --line: #38383a; --accent: #0a84ff;
+            --warn: #ff9f0a; --ok: #30d158; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 8px 0 16px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 24px 0 8px; }
+  .card { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid var(--line); }
+  .status { display: flex; gap: 14px; align-items: center; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.on { background: var(--ok); } .dot.busy { background: var(--accent); } .dot.warn { background: var(--warn); }
+  .big { font-size: 20px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .warn { color: var(--warn); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 4px 4px 4px 0; vertical-align: middle; }
+  input[type=text], input[type=number] { font: inherit; width: 100%; padding: 6px 8px; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=number] { width: 84px; }
+  input[data-k=antID] { width: 110px; }
+  .profile { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  .profile:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  label.toggle { display: flex; gap: 10px; align-items: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CF1 Profiles</h1>
+  <div class="card">
+    <div class="status"><div id="dot" class="dot"></div><div><div id="headline" class="big">…</div><div id="fan" class="muted"></div></div></div>
+    <ul id="details" class="muted"></ul>
+    <div class="row">
+      <button id="detect"></button>
+      <span id="switches" class="row" style="margin:0"></span>
+    </div>
+  </div>
+
+  <h2 id="t-straps"></h2>
+  <div class="card"><div id="straps" class="muted"></div></div>
+
+  <h2 id="t-settings"></h2>
+  <div class="card">
+    <label class="toggle"><input type="checkbox" id="auto"> <span id="t-auto"></span></label>
+    <div id="t-auto-help" class="muted" style="margin-top:6px"></div>
+  </div>
+
+  <h2 id="t-profiles"></h2>
+  <div class="card">
+    <div id="profiles"></div>
+    <div class="row">
+      <button class="secondary" id="add"></button>
+      <button class="secondary" id="scan"></button>
+      <button id="save"></button>
+    </div>
+    <div id="scan-result" class="muted"></div>
+    <div id="profile-errors" class="warn"></div>
+  </div>
+</main>
+<script>
+const pl = (navigator.language || "").toLowerCase().startsWith("pl");
+const T = pl ? {
+  straps: "Pasy nadające teraz", settings: "Ustawienia", profiles: "Rowerzyści",
+  auto: "Przełączaj automatycznie", autoHelp: "Sprawdza wentylator po założeniu lub zdjęciu pasa i po włączeniu wentylatora. Połączony pas nigdy nie jest zastępowany.",
+  detect: "Wykryj rowerzystę", switchTo: n => "Przełącz na: " + n, add: "Dodaj", scan: "Znajdź pasy", save: "Zapisz",
+  fanOn: "Wentylator włączony", fanOff: "Wentylator wyłączony lub połączony z innym urządzeniem",
+  noStraps: "Żaden pas nie nadaje", ready: "Gotowy", noProfiles: "Dodaj rowerzystów",
+  phase: {connecting: "Łączenie z wentylatorem…", handshake: "Odczyt ustawień…", searching: "Szukanie pasów…",
+          pairing: "Parowanie pasa…", applyingRanges: "Ustawianie zakresów…", idle: "Łączenie z wentylatorem…"},
+  retry: (a, o, fan) => (fan ? "Wentylator zajęty lub wyłączony" : "Żaden pas jeszcze nie nadaje") + ` – ponawiam (${a}/${o})`,
+  outcome: {unchanged: n => `Wentylator: ${n} (bez zmian)`, switched: n => `Wentylator przełączony na: ${n}`,
+            checked: n => n ? `Wentylator ustawiony na: ${n}` : "Wentylator nie ma sparowanego pasa",
+            noStrapFound: n => `Żaden znany pas nie nadaje – zostaje ${n}`, scanned: () => "Gotowy",
+            pairFailed: (n, id) => `Wentylator nie połączył się z pasem ${id}`,
+            strapNotTransmitting: (n, id, rn) => `Pas: ${rn} nie nadaje – załóż go i przełącz ponownie`,
+            fanNotFound: () => "Nie znaleziono wentylatora – jest wyłączony albo połączony z telefonem lub Makiem",
+            failed: (n, id, rn, m) => "Błąd: " + m},
+  power: (a, b) => `moc ${a}–${b} W`, hr: (a, b) => `tętno ${a}–${b} bpm`,
+  range: {applied: t => "Ustawiono: " + t, alreadySet: t => "Już ustawione: " + t, noConfirmation: t => "⚠︎ Wysłano " + t + ", brak potwierdzenia",
+          differs: t => "⚠︎ Nie ustawiono na wentylatorze: " + t},
+  notConnected: "Pas sparowany, ale jeszcze nie nadaje", checkedAt: t => "Sprawdzono o " + t,
+  name: "Imię", ant: "ANT+ ID", pw: "Moc (W)", hrr: "Tętno (bpm)", del: "Usuń",
+  scanWarn: "Wyszukiwanie zrywa na ~15 s połączenie wentylatora z pasem. Kontynuować?",
+  found: "Nadające pasy:", none: "Żaden pas nie nadaje. Załóż pas i spróbuj ponownie.", busy: "Wentylator jest zajęty – spróbuj za chwilę.",
+  saved: "Zapisano.", addFound: "Dodaj", owner: n => "profil " + n,
+} : {
+  straps: "Straps transmitting", settings: "Settings", profiles: "Riders",
+  auto: "Switch automatically", autoHelp: "Checks the fan when a rider's strap is put on or taken off, and when the fan is turned on. A connected strap is never replaced.",
+  detect: "Detect rider now", switchTo: n => "Switch to " + n, add: "Add", scan: "Find straps", save: "Save",
+  fanOn: "Fan on", fanOff: "Fan off or connected to another device",
+  noStraps: "No heart rate strap transmitting", ready: "Ready", noProfiles: "Add riders to get started",
+  phase: {connecting: "Connecting to the fan…", handshake: "Reading the fan's settings…", searching: "Looking for HR straps…",
+          pairing: "Pairing the HR strap…", applyingRanges: "Setting the rider's ranges…", idle: "Connecting to the fan…"},
+  retry: (a, o, fan) => (fan ? "Fan busy or off" : "No strap transmitting yet") + ` – retrying (${a}/${o})`,
+  outcome: {unchanged: n => `Fan: ${n} (no change needed)`, switched: n => `Fan switched to ${n}`,
+            checked: n => n ? `Fan set to ${n}` : "No HR strap is paired in the fan",
+            noStrapFound: n => `No known strap is transmitting – kept ${n}`, scanned: () => "Ready",
+            pairFailed: (n, id) => `The fan did not connect to strap ${id}`,
+            strapNotTransmitting: (n, id, rn) => `${rn}'s strap is not transmitting – put it on, then switch again`,
+            fanNotFound: () => "Fan not found – it is off, or the phone app or a Mac is connected to it",
+            failed: (n, id, rn, m) => "Error: " + m},
+  power: (a, b) => `power ${a}–${b} W`, hr: (a, b) => `heart rate ${a}–${b} bpm`,
+  range: {applied: t => "Set " + t, alreadySet: t => "Already set: " + t, noConfirmation: t => "⚠︎ Sent " + t + ", the fan did not confirm it",
+          differs: t => "⚠︎ Not set on the fan: " + t},
+  notConnected: "The strap is paired but not transmitting yet", checkedAt: t => "Checked at " + t,
+  name: "Name", ant: "ANT+ ID", pw: "Power (W)", hrr: "Heart rate (bpm)", del: "Delete",
+  scanWarn: "Searching drops the fan's strap for ~15 s. Continue?",
+  found: "Transmitting straps:", none: "No strap is transmitting. Put the strap on and try again.", busy: "The fan is busy – try again in a moment.",
+  saved: "Saved.", addFound: "Add", owner: n => "profile " + n,
+};
+document.documentElement.lang = pl ? "pl" : "en";
+const $ = id => document.getElementById(id);
+for (const [id, key] of [["t-straps","straps"],["t-settings","settings"],["t-profiles","profiles"],["t-auto","auto"],
+                          ["t-auto-help","autoHelp"],["detect","detect"],["add","add"],["scan","scan"],["save","save"]]) $(id).textContent = T[key];
+
+let state = null, drafts = null, dirty = false;
+const api = (method, path, body) => fetch(path, {method, headers: {"Content-Type": "application/json"},
+  body: body === undefined ? undefined : JSON.stringify(body)}).then(async r => ({ok: r.ok, status: r.status, data: await r.json().catch(() => ({}))}));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const riderName = (s, id) => (s.profiles.find(p => p.antID === id) || {}).name || (id == null ? "?" : String(id));
+
+function render() {
+  const s = state, c = s.controller, r = s.last;
+  let headline, dot = s.fan.on ? "on" : "";
+  if (c.state === "running") { headline = T.phase[c.phase] || "…"; dot = "busy"; }
+  else if (c.state === "waitingToRetry") { headline = T.retry(c.attempt, c.of, r && r.outcome === "fanNotFound"); dot = "busy"; }
+  else if (!r) headline = s.profiles.length ? T.ready : T.noProfiles;
+  else {
+    const name = r.rider ? r.rider.name : (r.pairedAntID == null ? null : String(r.pairedAntID));
+    const f = T.outcome[r.outcome] || (() => r.outcome);
+    headline = f(name || "?", r.outcomeAntID, riderName(s, r.outcomeAntID), r.message);
+    if (r.outcome === "checked" && r.pairedAntID == null) headline = f(null);
+    if (r.problem) dot = "warn";
+  }
+  $("headline").textContent = headline;
+  $("dot").className = "dot " + dot;
+  $("fan").textContent = s.fan.on ? T.fanOn : T.fanOff;
+  const lines = [];
+  if (c.state === "idle" && r) {
+    if (r.profile) {
+      const p = r.profile;
+      for (const [text, o] of [[T.power(p.powerMin, p.powerMax), r.power], [T.hr(p.hrMin, p.hrMax), r.hr]])
+        if (T.range[o]) lines.push(T.range[o](text));
+    }
+    if (r.pairedAntID != null && !r.pairedConnected && !["noStrapFound", "checked"].includes(r.outcome)) lines.push(T.notConnected);
+    if (r.time) lines.push(T.checkedAt(new Date(r.time).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})));
+  }
+  $("details").innerHTML = lines.map(l => `<li>${esc(l)}</li>`).join("");
+  const busy = c.state === "running";
+  $("detect").disabled = busy || !s.profiles.length;
+  $("switches").innerHTML = s.profiles.map(p =>
+    `<button class="secondary" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${esc(T.switchTo(p.name))}</button>`).join("");
+  $("straps").textContent = s.straps.length ? s.straps.map(x => `${x.name || x.antID} (${x.rssi} dBm)`).join(", ") : T.noStraps;
+  $("auto").checked = s.settings.autoSwitch;
+  if (!dirty) { drafts = s.profiles.map(p => ({...p})); renderProfiles(); }
+}
+
+function renderProfiles() {
+  $("profiles").innerHTML = drafts.map((p, i) => `
+    <div class="profile"><table>
+      <tr><td>${T.name}</td><td colspan="3"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}"></td>
+          <td><button class="secondary" data-del="${i}">${T.del}</button></td></tr>
+      <tr><td>${T.ant}</td><td colspan="4"><input type="number" data-i="${i}" data-k="antID" value="${p.antID}"></td></tr>
+      <tr><td>${T.pw}</td><td><input type="number" data-i="${i}" data-k="powerMin" value="${p.powerMin}"></td><td>–</td>
+          <td colspan="2"><input type="number" data-i="${i}" data-k="powerMax" value="${p.powerMax}"></td></tr>
+      <tr><td>${T.hrr}</td><td><input type="number" data-i="${i}" data-k="hrMin" value="${p.hrMin}"></td><td>–</td>
+          <td colspan="2"><input type="number" data-i="${i}" data-k="hrMax" value="${p.hrMax}"></td></tr>
+    </table></div>`).join("");
+}
+
+async function refresh() {
+  try { const r = await api("GET", "/api/state"); if (r.ok) { state = r.data; render(); } } catch (e) {}
+}
+
+$("detect").onclick = () => api("POST", "/api/detect").then(refresh);
+$("switches").onclick = e => { const id = e.target.dataset.id; if (id) api("POST", "/api/switch/" + id).then(refresh); };
+$("auto").onchange = e => api("PUT", "/api/settings", {autoSwitch: e.target.checked}).then(refresh);
+$("profiles").oninput = e => {
+  const {i, k} = e.target.dataset; if (i === undefined) return;
+  drafts[i][k] = k === "name" ? e.target.value : parseInt(e.target.value || "0", 10); dirty = true;
+};
+$("profiles").onclick = e => { const i = e.target.dataset.del; if (i !== undefined) { drafts.splice(+i, 1); dirty = true; renderProfiles(); } };
+$("add").onclick = () => { drafts.push({name: "", antID: 0, powerMin: 100, powerMax: 200, hrMin: 100, hrMax: 160}); dirty = true; renderProfiles(); };
+$("save").onclick = async () => {
+  const r = await api("PUT", "/api/profiles", drafts);
+  $("profile-errors").textContent = r.ok ? T.saved : (r.data.errors || []).join(", ");
+  if (r.ok) { dirty = false; refresh(); }
+};
+$("scan").onclick = async () => {
+  if (!confirm(T.scanWarn)) return;
+  $("scan").disabled = true; $("scan-result").textContent = "…";
+  const r = await api("POST", "/api/scan");
+  $("scan").disabled = false;
+  if (r.status === 409) { $("scan-result").textContent = T.busy; return; }
+  const found = r.data.found || [];
+  if (!found.length) { $("scan-result").textContent = r.data.outcome === "scanned" ? T.none : (T.outcome[r.data.outcome] || (() => r.data.outcome))(); return; }
+  $("scan-result").innerHTML = T.found + "<ul>" + found.map(f =>
+    `<li>ANT+ ${f.antID} (${f.rssi} dBm) ${f.name ? esc(T.owner(f.name)) : `<button class="secondary" data-add="${f.antID}">${T.addFound}</button>`}</li>`).join("") + "</ul>";
+};
+$("scan-result").onclick = e => { const id = e.target.dataset.add; if (id) { drafts.push({name: "", antID: +id, powerMin: 100, powerMax: 200, hrMin: 100, hrMax: 160}); dirty = true; renderProfiles(); } };
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

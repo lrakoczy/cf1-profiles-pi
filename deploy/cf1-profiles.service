@@ -1,0 +1,21 @@
+[Unit]
+Description=CF1 Profiles (CYCplus F1 fan rider switcher)
+After=bluetooth.target network-online.target
+Wants=bluetooth.target network-online.target
+
+[Service]
+Type=simple
+User=lukasz
+Group=lukasz
+SupplementaryGroups=bluetooth
+WorkingDirectory=/opt/cf1-profiles
+Environment=CF1_STATE=/var/lib/cf1-profiles/state.json
+Environment=CF1_PORT=8080
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/cf1-profiles/.venv/bin/python -m cf1pi.app
+StateDirectory=cf1-profiles
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
